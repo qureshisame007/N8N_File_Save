@@ -1,0 +1,660 @@
+{
+  "name": "N8N1",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -320,
+        16
+      ],
+      "id": "a7954abc-7e05-49b0-8a5d-4bebf502f49a"
+    },
+    {
+      "parameters": {
+        "jsCode": "const topics = ['LangChain basics','LangGraph agents','RAG pipeline','MCP servers','Agentic AI','Gemini API','Claude API','Vector databases'];\nconst day = new Date().getDate();\nconst topic = topics[(day - 1) % topics.length] || '';\nreturn [{ json: { topic, date: new Date().toISOString().slice(0, 10) } }];"
+      },
+      "name": "Pick Topic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        16
+      ],
+      "id": "b504ce52-f0fd-49bc-974c-129197137f3c"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "topic-check",
+              "leftValue": "={{ $json.topic }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Topic Present?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        128,
+        16
+      ],
+      "id": "1a6e7230-b915-468d-9a60-218c02099d35"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Write a short educational note about ' + $('Pick Topic').item.json.topic + ' for beginners. Return only JSON with keys: title, caption (max 40 words), notes (max 150 words).' }] }], generationConfig: { responseMimeType: 'application/json' } }) }}",
+        "options": {}
+      },
+      "name": "Gemini Generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        368,
+        -64
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "id": "2f118f6c-1ff7-4619-b11a-a253a2d59268",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "NP3MQHvGK1iCO53d",
+          "name": "x-goog-api-key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst text = raw?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!text) throw new Error('Gemini returned no text');\nconst cleaned = text.replace(/```json|```/g, '').trim();\nlet data;\ntry { data = JSON.parse(cleaned); } catch (e) { throw new Error('Invalid JSON from Gemini: ' + cleaned.slice(0, 100)); }\nif (!data.title || !data.caption || !data.notes) throw new Error('Missing fields in Gemini output');\nconst t = $('Pick Topic').first().json;\nreturn [{ json: { topic: t.topic, date: t.date, title: data.title, caption: data.caption, notes: data.notes } }];"
+      },
+      "name": "Validate Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        -64
+      ],
+      "id": "bef27f8c-3570-41a4-9bd5-dc669689d939"
+    },
+    {
+      "parameters": {},
+      "name": "Missing Topic (log later)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        368,
+        112
+      ],
+      "id": "64484c1f-ca2e-484a-be4a-8605068210c8"
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst slug = d.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');\nconst path = `notes/${d.date}-${slug}.md`;\nconst md = `# ${d.title}\\n\\n${d.caption}\\n\\n${d.notes}\\n`;\nconst content = Buffer.from(md).toString('base64');\nreturn [{ json: { ...d, path, content } }];"
+      },
+      "name": "Prepare File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        -64
+      ],
+      "id": "282a1820-0676-49f2-bbd1-7ad86a4c951d"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/qureshisame007/N8N_File_Save/contents/' + $json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "name": "Check File Exists",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1088,
+        -64
+      ],
+      "id": "93bb8d22-bacd-4719-a4db-d15c5cd566e9",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YsY6h6kQN6sy0Lc9",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "exists-check",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "File Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        -48
+      ],
+      "id": "a94181a4-8563-4e97-848a-b51c054051be"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://api.github.com/repos/qureshisame007/N8N_File_Save/contents/' + $('Prepare File').item.json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'Add note: ' + $('Prepare File').item.json.title, content: $('Prepare File').item.json.content }) }}",
+        "options": {}
+      },
+      "name": "Create File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "80894bba-2054-4353-bd09-e79e6d7e508a",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YsY6h6kQN6sy0Lc9",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://api.github.com/repos/qureshisame007/N8N_File_Save/contents/' + $('Prepare File').item.json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "n8n"
+            },
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'Update note: ' + $('Prepare File').item.json.title, content: $('Prepare File').item.json.content, sha: $('Check File Exists').item.json.body.sha }) }}",
+        "options": {}
+      },
+      "name": "Update File (SHA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        -336
+      ],
+      "id": "cfc32dea-f118-4dd1-b547-392e8d0f0d2f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YsY6h6kQN6sy0Lc9",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8615932004",
+        "text": "={{ 'Note saved: ' + $('Prepare File').item.json.title + '\\nFile: ' + $('Prepare File').item.json.path }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Telegram Success",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1936,
+        -304
+      ],
+      "id": "fe0a277b-2dce-45a6-b0d6-d02368cec35a",
+      "webhookId": "ce213a4a-eea1-4933-b9be-c775a42b7c19",
+      "credentials": {
+        "telegramApi": {
+          "id": "v1S1xREaDePcV7jq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8615932004",
+        "text": "Content Pipeline: no topic found today. Run skipped.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Telegram Missing Topic",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1808,
+        96
+      ],
+      "id": "8a786a9b-c590-46ae-913e-626d6ef17cbc",
+      "webhookId": "00dbacdf-d86b-41ef-b88d-3e422a477c36",
+      "credentials": {
+        "telegramApi": {
+          "id": "v1S1xREaDePcV7jq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "VIga9LO4oxjnAfvR",
+          "mode": "list",
+          "cachedResultName": "pipeline_log",
+          "cachedResultUrl": "/projects/Y4BE6WQNg4daGQvD/datatables/VIga9LO4oxjnAfvR"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $('Prepare File').item.json.date }}",
+            "topic": "={{ $('Prepare File').item.json.topic }}",
+            "status": "=saved",
+            "file": "={{ $('Prepare File').item.json.path }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "file",
+              "displayName": "file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        -304
+      ],
+      "id": "b8720c56-882d-4d25-a724-a49eaa11a4cc",
+      "name": "Log Success"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "VIga9LO4oxjnAfvR",
+          "mode": "list",
+          "cachedResultName": "pipeline_log",
+          "cachedResultUrl": "/projects/Y4BE6WQNg4daGQvD/datatables/VIga9LO4oxjnAfvR"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $now.toFormat('yyyy-MM-dd') }}",
+            "topic": "=none",
+            "status": "=skipped - missing topic",
+            "file": "="
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "file",
+              "displayName": "file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2032,
+        96
+      ],
+      "id": "a0a5a5dd-d6be-4da6-a2af-e94728ae5a29",
+      "name": "Log Skipped"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Pick Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Topic": {
+      "main": [
+        [
+          {
+            "node": "Topic Present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Topic Present?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Generate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Missing Topic (log later)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Generate": {
+      "main": [
+        [
+          {
+            "node": "Validate Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare File": {
+      "main": [
+        [
+          {
+            "node": "Check File Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check File Exists": {
+      "main": [
+        [
+          {
+            "node": "File Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Exists?": {
+      "main": [
+        [
+          {
+            "node": "Update File (SHA)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Output": {
+      "main": [
+        [
+          {
+            "node": "Prepare File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update File (SHA)": {
+      "main": [
+        [
+          {
+            "node": "Telegram Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create File": {
+      "main": [
+        [
+          {
+            "node": "Telegram Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Missing Topic (log later)": {
+      "main": [
+        [
+          {
+            "node": "Telegram Missing Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Success": {
+      "main": [
+        [
+          {
+            "node": "Log Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Missing Topic": {
+      "main": [
+        [
+          {
+            "node": "Log Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "099f391c-d35c-4243-8b11-8a6579527b9e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "64f44ae3f306c985ac347ef80e341b5e8d18e0c2fc65868bcdfdc8761198520e"
+  },
+  "nodeGroups": [],
+  "id": "0OAezEJCLcp02tdj",
+  "tags": []
+}
