@@ -1,0 +1,153 @@
+{
+  "name": "Content Pipeline - Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        16
+      ],
+      "id": "5a707fae-08b5-476a-a35a-babf66ecdd8e"
+    },
+    {
+      "parameters": {
+        "chatId": "8615932004",
+        "text": "={{ 'Workflow failed: ' + $json.workflow.name + '\\nNode: ' + $json.execution.lastNodeExecuted + '\\nError: ' + $json.execution.error.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Telegram Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        16
+      ],
+      "id": "f2c89e90-a440-4c2f-a575-1fbe42a6c25d",
+      "webhookId": "ce7496cd-d550-4644-a2de-175324a971cd",
+      "credentials": {
+        "telegramApi": {
+          "id": "v1S1xREaDePcV7jq",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "VIga9LO4oxjnAfvR",
+          "mode": "list",
+          "cachedResultName": "pipeline_log",
+          "cachedResultUrl": "/projects/Y4BE6WQNg4daGQvD/datatables/VIga9LO4oxjnAfvR"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $now.toFormat('yyyy-MM-dd') }}",
+            "topic": "={{ $json.workflow.name }}",
+            "status": "=failed",
+            "file": "={{ $json.execution.error.message }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "date",
+              "displayName": "date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "file",
+              "displayName": "file",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        16
+      ],
+      "id": "a1816fac-d852-49fa-807a-6fa3934c48e6",
+      "name": "Log Failure"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Telegram Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "d4b7d5cb-60a2-4a92-8b20-ed4fa38da808",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "64f44ae3f306c985ac347ef80e341b5e8d18e0c2fc65868bcdfdc8761198520e"
+  },
+  "nodeGroups": [],
+  "id": "y0DEgyTKSzZ5Tv5T",
+  "tags": []
+}
